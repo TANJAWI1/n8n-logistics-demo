@@ -26,7 +26,7 @@ Un workflow n8n unique avec trois chaînes indépendantes. Chaque chaîne encha�
 
 Un second workflow permet d'envoyer un mot-clé à un bot Telegram et de recevoir le rapport en réponse.
 
-![Démo du bot Telegram](telegram-demo.png)
+![Démo du bot Telegram](https://github.com/user-attachments/assets/15aa28f7-2ea1-48c4-94db-b6e5c1ffd0fc)
 
 - Mots-clés : `شحنات` / `shnat` / `shipment` / `suivi` (expéditions), `ستوك` / `stock` (alertes de stock), `فواتير` / `facture` / `invoice` (factures). Tout autre texte renvoie un court message d'aide.
 - Fonctionnement : n8n interroge régulièrement l'API Telegram (`getUpdates`, polling), construit le rapport à partir du mot-clé, puis répond dans le même chat avec `sendMessage`.
@@ -71,7 +71,6 @@ Un second workflow permet d'envoyer un mot-clé à un bot Telegram et de recevoi
 
 - `pfe-logistique-demo-local.json` : le workflow principal (10 nœuds : 1 déclencheur manuel et 9 nœuds Code).
 - `pfe-logistique-telegram-bot.json` : le workflow du bot Telegram (7 nœuds, token remplacé par un placeholder).
-- `telegram-demo.png` : capture d'écran du bot qui répond.
 - `README.md` : ce fichier.
 
 ## Auteur
