@@ -1,0 +1,227 @@
+{
+  "name": "PFE Logistique - Demo locale (sans API)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "n-trigger",
+      "name": "Demarrer (clic manuel)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sample shipments (fake test data, no real company data)\nconst rows = [\n {tracking:\"DHL1234567890\", carrier:\"DHL\", status:\"in_transit\", eta:\"2026-12-05\", customer:\"Client A\"},\n {tracking:\"MA12345678901\", carrier:\"La Poste\", status:\"delivered\", eta:\"2026-11-28\", customer:\"Client B\"},\n {tracking:\"UPS1Z999AA10123\", carrier:\"UPS\", status:\"delayed\", eta:\"2026-11-27\", customer:\"Client C\"},\n {tracking:\"CMA0001122\", carrier:\"CMA CGM\", status:\"in_transit\", eta:\"2026-11-20\", customer:\"Client D\"},\n {tracking:\"\", carrier:\"DHL\", status:\"in_transit\", eta:\"2026-12-08\", customer:\"Client E\"}\n];\nreturn rows.map(r => ({json: r}));"
+      },
+      "id": "n-0-0",
+      "name": "Expeditions - 1 Donnees test",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Flag problems: missing tracking number, delayed status, or ETA already passed\nconst today = new Date(\"2026-12-01\"); // fixed date so the demo result is always the same\nreturn $input.all().map(i => {\n  const r = i.json; const problems = [];\n  if (!r.tracking) problems.push(\"numero de suivi manquant\");\n  if (r.status === \"delayed\") problems.push(\"retard signale\");\n  if (r.status !== \"delivered\" && r.eta && new Date(r.eta) < today) problems.push(\"ETA depassee\");\n  return {json: {...r, problems, ok: problems.length === 0}};\n});"
+      },
+      "id": "n-0-1",
+      "name": "Expeditions - 2 Analyse",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const all = $input.all().map(i => i.json);\nconst bad = all.filter(r => !r.ok);\nconst lines = bad.map(r => `- ${r.tracking || \"(sans numero)\"} | ${r.carrier} | ${r.customer}: ${r.problems.join(\", \")}`);\nreturn [{json: {rapport: \"SUIVI EXPEDITIONS\\n\" + all.length + \" expeditions, \" + bad.length + \" a verifier\\n\" + lines.join(\"\\n\"), total: all.length, a_verifier: bad.length}}];"
+      },
+      "id": "n-0-2",
+      "name": "Expeditions - 3 Rapport",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sample stock (fake test data)\nconst rows = [\n {sku:\"P-001\", produit:\"Carton 40x30\", stock:120, conso_jour:15, seuil:60},\n {sku:\"P-002\", produit:\"Palette EUR\", stock:18, conso_jour:2, seuil:20},\n {sku:\"P-003\", produit:\"Film etirable\", stock:300, conso_jour:10, seuil:100},\n {sku:\"P-004\", produit:\"Etiquettes\", stock:0, conso_jour:50, seuil:200}\n];\nreturn rows.map(r => ({json: r}));"
+      },
+      "id": "n-1-0",
+      "name": "Stock - 1 Donnees test",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(i => {\n  const r = i.json;\n  const jours = r.conso_jour > 0 ? Math.floor(r.stock / r.conso_jour) : null;\n  let statut = \"OK\";\n  if (r.stock <= 0) statut = \"RUPTURE\";\n  else if (r.stock <= r.seuil) statut = \"ALERTE\";\n  return {json: {...r, jours_restants: jours, statut}};\n});"
+      },
+      "id": "n-1-1",
+      "name": "Stock - 2 Analyse",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const all = $input.all().map(i => i.json);\nconst alerts = all.filter(r => r.statut !== \"OK\");\nconst lines = alerts.map(r => `- ${r.sku} ${r.produit}: ${r.statut}, stock ${r.stock} (seuil ${r.seuil}), ${r.jours_restants} jours restants`);\nreturn [{json: {rapport: \"ALERTES STOCK\\n\" + alerts.length + \" produit(s) sous le seuil\\n\" + lines.join(\"\\n\"), alertes: alerts.length}}];"
+      },
+      "id": "n-1-2",
+      "name": "Stock - 3 Rapport",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sample invoice texts (fake). In the PDF version, an AI/OCR step would produce this text.\nconst texts = [\n \"FACTURE N: FA-2026-0412\\nFournisseur: Transports Atlas\\nDate: 2026-11-18\\nTotal TTC: 4 560,00 MAD\",\n \"Invoice No: INV-88213\\nSupplier: Euro Pack GmbH\\nDate: 2026-11-21\\nTotal: 1250.50 EUR\",\n \"Facture FA-2026-0431\\nFournisseur: Tanger Palettes\\nTotal TTC: 980 MAD\"\n];\nreturn texts.map(t => ({json: {texte: t}}));"
+      },
+      "id": "n-2-0",
+      "name": "Factures - 1 Donnees test",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rule-based extraction (free, local). Same fields an AI node would extract.\nreturn $input.all().map(i => {\n  const t = i.json.texte;\n  const num = (t.match(/(?:FACTURE N:|Invoice No:|Facture)\\s*([A-Z]{2,3}-[\\w-]+)/i) || [])[1] || null;\n  const four = (t.match(/(?:Fournisseur|Supplier):\\s*(.+)/i) || [])[1] || null;\n  const date = (t.match(/Date:\\s*(\\d{4}-\\d{2}-\\d{2})/i) || [])[1] || null;\n  const tot = t.match(/Total(?: TTC)?:\\s*([\\d\\s.,]+)\\s*([A-Z]{3})/i);\n  let montant = null, devise = null;\n  if (tot) {\n    let s = tot[1].replace(/\\s/g, \"\");\n    if (s.includes(\",\") && s.includes(\".\")) s = s.replace(/,/g, \"\");\n    else s = s.replace(\",\", \".\");\n    montant = parseFloat(s); devise = tot[2];\n  }\n  const manquants = [[\"numero\", num], [\"fournisseur\", four], [\"date\", date], [\"montant\", montant]].filter(x => x[1] === null).map(x => x[0]);\n  return {json: {numero: num, fournisseur: four, date, montant, devise, manquants, complete: manquants.length === 0}};\n});"
+      },
+      "id": "n-2-1",
+      "name": "Factures - 2 Analyse",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const all = $input.all().map(i => i.json);\nconst inc = all.filter(r => !r.complete);\nconst lines = all.map(r => `- ${r.numero || \"?\"} | ${r.fournisseur || \"?\"} | ${r.montant ?? \"?\"} ${r.devise || \"\"}${r.complete ? \"\" : \"  (manque: \" + r.manquants.join(\", \") + \")\"}`);\nreturn [{json: {rapport: \"FACTURES\\n\" + all.length + \" factures lues, \" + inc.length + \" incomplete(s)\\n\" + lines.join(\"\\n\"), total: all.length, incompletes: inc.length}}];"
+      },
+      "id": "n-2-2",
+      "name": "Factures - 3 Rapport",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        500
+      ]
+    }
+  ],
+  "connections": {
+    "Demarrer (clic manuel)": {
+      "main": [
+        [
+          {
+            "node": "Expeditions - 1 Donnees test",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Stock - 1 Donnees test",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Factures - 1 Donnees test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expeditions - 1 Donnees test": {
+      "main": [
+        [
+          {
+            "node": "Expeditions - 2 Analyse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expeditions - 2 Analyse": {
+      "main": [
+        [
+          {
+            "node": "Expeditions - 3 Rapport",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stock - 1 Donnees test": {
+      "main": [
+        [
+          {
+            "node": "Stock - 2 Analyse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stock - 2 Analyse": {
+      "main": [
+        [
+          {
+            "node": "Stock - 3 Rapport",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Factures - 1 Donnees test": {
+      "main": [
+        [
+          {
+            "node": "Factures - 2 Analyse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Factures - 2 Analyse": {
+      "main": [
+        [
+          {
+            "node": "Factures - 3 Rapport",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
