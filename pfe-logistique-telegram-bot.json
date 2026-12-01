@@ -1,0 +1,183 @@
+{
+  "name": "PFE Logistique - Bot Telegram (local, polling)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "n-manual",
+      "name": "Test manuel (clic)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "n-sched",
+      "name": "Toutes les minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Paste the Telegram bot token between the quotes below, ONLY here, in n8n. Never send it in chat, never publish this workflow with the token in it.\nreturn [{json: {token: \"PASTE_BOT_TOKEN_HERE\"}}];"
+      },
+      "id": "n-config",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://api.telegram.org/bot' + $('Config').first().json.token + '/getUpdates' }}"
+      },
+      "id": "n-Lire-les-messages",
+      "name": "Lire les messages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reads new Telegram messages and builds a report for each (fake demo data only).\nconst res = $input.first().json;\nconst updates = (res && res.result) ? res.result : [];\nconst today = new Date(\"2026-12-01\");\nfunction shipments() {\n  const rows = [\n    {tracking:\"DHL1234567890\", carrier:\"DHL\", status:\"in_transit\", eta:\"2026-12-05\", customer:\"Client A\"},\n    {tracking:\"MA12345678901\", carrier:\"La Poste\", status:\"delivered\", eta:\"2026-11-28\", customer:\"Client B\"},\n    {tracking:\"UPS1Z999AA10123\", carrier:\"UPS\", status:\"delayed\", eta:\"2026-11-27\", customer:\"Client C\"},\n    {tracking:\"CMA0001122\", carrier:\"CMA CGM\", status:\"in_transit\", eta:\"2026-11-20\", customer:\"Client D\"},\n    {tracking:\"\", carrier:\"DHL\", status:\"in_transit\", eta:\"2026-12-08\", customer:\"Client E\"}\n  ];\n  const lines = [];\n  for (const r of rows) {\n    const p = [];\n    if (!r.tracking) p.push(\"numero de suivi manquant\");\n    if (r.status === \"delayed\") p.push(\"retard signale\");\n    if (r.status !== \"delivered\" && r.eta && new Date(r.eta) < today) p.push(\"ETA depassee\");\n    if (p.length) lines.push(`- ${r.tracking || \"(sans numero)\"} | ${r.carrier} | ${r.customer}: ${p.join(\", \")}`);\n  }\n  return \"SUIVI EXPEDITIONS\\n\" + rows.length + \" expeditions, \" + lines.length + \" a verifier\\n\" + lines.join(\"\\n\");\n}\nfunction stock() {\n  const rows = [\n    {sku:\"P-001\", produit:\"Carton 40x30\", stock:120, conso_jour:15, seuil:60},\n    {sku:\"P-002\", produit:\"Palette EUR\", stock:18, conso_jour:2, seuil:20},\n    {sku:\"P-003\", produit:\"Film etirable\", stock:300, conso_jour:10, seuil:100},\n    {sku:\"P-004\", produit:\"Etiquettes\", stock:0, conso_jour:50, seuil:200}\n  ];\n  const lines = [];\n  for (const r of rows) {\n    const j = r.conso_jour > 0 ? Math.floor(r.stock / r.conso_jour) : null;\n    let s = \"OK\"; if (r.stock <= 0) s = \"RUPTURE\"; else if (r.stock <= r.seuil) s = \"ALERTE\";\n    if (s !== \"OK\") lines.push(`- ${r.sku} ${r.produit}: ${s}, stock ${r.stock} (seuil ${r.seuil}), ${j} jours restants`);\n  }\n  return \"ALERTES STOCK\\n\" + lines.length + \" produit(s) sous le seuil\\n\" + lines.join(\"\\n\");\n}\nfunction factures() {\n  const texts = [\n    \"FACTURE N: FA-2026-0412\\nFournisseur: Transports Atlas\\nDate: 2026-11-18\\nTotal TTC: 4 560,00 MAD\",\n    \"Invoice No: INV-88213\\nSupplier: Euro Pack GmbH\\nDate: 2026-11-21\\nTotal: 1250.50 EUR\",\n    \"Facture FA-2026-0431\\nFournisseur: Tanger Palettes\\nTotal TTC: 980 MAD\"\n  ];\n  const lines = []; let inc = 0;\n  for (const t of texts) {\n    const num = (t.match(/(?:FACTURE N:|Invoice No:|Facture)\\s*([A-Z]{2,3}-[\\w-]+)/i) || [])[1] || null;\n    const four = (t.match(/(?:Fournisseur|Supplier):\\s*(.+)/i) || [])[1] || null;\n    const date = (t.match(/Date:\\s*(\\d{4}-\\d{2}-\\d{2})/i) || [])[1] || null;\n    const tot = t.match(/Total(?: TTC)?:\\s*([\\d\\s.,]+)\\s*([A-Z]{3})/i);\n    let m = null, d = \"\";\n    if (tot) { let s = tot[1].replace(/\\s/g, \"\"); if (s.includes(\",\") && s.includes(\".\")) s = s.replace(/,/g, \"\"); else s = s.replace(\",\", \".\"); m = parseFloat(s); d = tot[2]; }\n    const miss = [[\"numero\", num], [\"fournisseur\", four], [\"date\", date], [\"montant\", m]].filter(x => x[1] === null).map(x => x[0]);\n    if (miss.length) inc++;\n    lines.push(`- ${num || \"?\"} | ${four || \"?\"} | ${m ?? \"?\"} ${d}${miss.length ? \"  (manque: \" + miss.join(\", \") + \")\" : \"\"}`);\n  }\n  return \"FACTURES\\n\" + texts.length + \" factures lues, \" + inc + \" incomplete(s)\\n\" + lines.join(\"\\n\");\n}\nconst help = \"Salam! Kteb wahed men had lkalimat:\\nshnat (شحنات) = suivi des expeditions\\nstock (ستوك) = alertes de stock\\nfactures (فواتير) = lecture des factures\";\nconst has = (t, words) => words.some(w => t.includes(w));\nconst out = [];\nlet maxId = null;\nfor (const u of updates) {\n  if (maxId === null || u.update_id > maxId) maxId = u.update_id;\n  const msg = u.message;\n  if (!msg || !msg.text || !msg.chat) continue;\n  const t = msg.text.toLowerCase();\n  let text = help;\n  if (has(t, [\"شحنات\", \"شحنة\", \"shnat\", \"shipment\", \"expedition\", \"expédition\", \"suivi\"])) text = shipments();\n  else if (has(t, [\"ستوك\", \"stock\"])) text = stock();\n  else if (has(t, [\"فواتير\", \"فاتورة\", \"facture\", \"invoice\"])) text = factures();\n  out.push({json: {chat_id: msg.chat.id, text, offset: u.update_id + 1}});\n}\nif (maxId !== null) { for (const o of out) o.json.offset = maxId + 1; }\nreturn out;"
+      },
+      "id": "n-logic",
+      "name": "Construire la reponse",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://api.telegram.org/bot' + $('Config').first().json.token + '/sendMessage' }}",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chat_id",
+              "value": "={{ $json.chat_id }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.text }}"
+            }
+          ]
+        }
+      },
+      "id": "n-Envoyer-la-reponse",
+      "name": "Envoyer la reponse",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://api.telegram.org/bot' + $('Config').first().json.token + '/getUpdates?offset=' + $json.offset }}"
+      },
+      "id": "n-Marquer-comme-lu",
+      "name": "Marquer comme lu",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        420
+      ],
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Test manuel (clic)": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Toutes les minutes": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Lire les messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les messages": {
+      "main": [
+        [
+          {
+            "node": "Construire la reponse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Construire la reponse": {
+      "main": [
+        [
+          {
+            "node": "Envoyer la reponse",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Marquer comme lu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
